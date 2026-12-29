@@ -81,3 +81,9 @@ uv run ruff format --check
 uv run ruff check
 uv run ty check
 ```
+
+To run just the end-to-end tests, use `uv run pytest tests/e2e`. They build
+ghpi's own wheel and source distribution, serve both files and the generated
+index on localhost, and install each format separately with uv. Only the
+GitHub Releases API is simulated. The tests reuse the development environment's
+dependencies and verify that Python imports the freshly installed copy of ghpi.
