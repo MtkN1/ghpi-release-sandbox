@@ -94,16 +94,31 @@ ghpi distributes its own packages through GitHub Releases. The **Pages**
 workflow runs ghpi from the checkout to build the index under `/simple/`.
 It can run independently of the release process.
 
-1. In **Settings → Pages**, select **GitHub Actions** as the source. The
-   `github-pages` environment only needs to allow deployments from `main`.
-2. Update the project version and lockfile, merge the change, and check CI.
-   Run **Release** manually on the intended commit for a dry run. This builds
-   and tests the distributions and saves them as a workflow artifact.
-3. Push a tag matching the project version exactly, such as `v0.1.0`.
-   **A tag push publishes the release automatically.** The workflow builds
-   the wheel and sdist, tests those exact files, uploads them to a draft,
-   and checks the tag, filenames, upload states, and SHA-256 digests before
-   publishing. Published assets are immutable.
+### Repository setup
+
+- Enable **Allow GitHub Actions to create and approve pull requests** in
+  **Settings → Actions → General**. Keep the default token permissions
+  read-only. No personal access token is required.
+- Enable immutable releases. In **Settings → Pages**, select **GitHub Actions**
+  as the source. The `github-pages` environment only needs to allow `main`.
+
+### Release a version
+
+1. Run **Prepare Release** on `main` and select a bump. For the first release,
+   choose `minor` to go from `0.0.0` to `0.1.0`. For a release candidate,
+   choose `minor+rc` (e.g. `0.1.1` → `0.2.0rc1`), then `rc` for another
+   candidate or `stable` to finalize it.
+2. Review the generated `release/v<version>` PR. Only the project version in
+   `pyproject.toml` and `uv.lock` should change. Approve the CI workflow run
+   on the PR and check the results. An open release PR blocks another one.
+3. **Merge the PR to publish.** The Release workflow validates the version
+   change against the first parent, builds and tests the merged commit, then
+   tags that commit. It verifies both uploaded files and their SHA-256 digests
+   on a draft before publishing. Pushing a tag manually does not start a release.
+
+Close the PR without merging to cancel. Delete its branch before preparing
+the same version again. To rehearse a build without tagging or publishing,
+run **Release** manually on the desired branch.
 
 If an upload fails, rerun the failed jobs of the same **Release** run. The
 workflow resumes its own draft and only uploads missing files. It stops on
