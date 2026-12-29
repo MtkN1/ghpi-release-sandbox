@@ -1,6 +1,6 @@
 [project]
 name = "ghpi"
-version = "0.2.0rc1"
+version = "0.2.0"
 description = "Your own Python package index on GitHub."
 readme = "README.md"
 license = "MIT"
