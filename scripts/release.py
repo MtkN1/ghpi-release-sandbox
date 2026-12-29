@@ -1,4 +1,4 @@
-"""Publish the tested distributions for an existing GitHub tag."""
+"""Tag the tested commit and publish its verified distributions."""
 
 import os
 import tomllib
@@ -9,8 +9,15 @@ import httpx2
 from packaging.version import Version
 
 
-def check_tag(client: httpx2.Client, tag: str, commit: str) -> None:
-    ref = client.get(f"git/ref/tags/{tag}").raise_for_status().json()["object"]
+def check_tag(
+    client: httpx2.Client, tag: str, commit: str, *, create: bool = False
+) -> None:
+    response = client.get(f"git/ref/tags/{tag}")
+    if create and response.status_code == 404:
+        response = client.post(
+            "git/refs", json={"ref": f"refs/tags/{tag}", "sha": commit}
+        )
+    ref = response.raise_for_status().json()["object"]
     while ref["type"] == "tag":  # Dereference annotated tags.
         ref = client.get(f"git/tags/{ref['sha']}").raise_for_status().json()["object"]
     if ref["type"] != "commit" or ref["sha"] != commit:
@@ -63,7 +70,7 @@ def publish(
         name: f"sha256:{sha256(data).hexdigest()}" for name, data in files.items()
     }
 
-    check_tag(client, tag, commit)
+    check_tag(client, tag, commit, create=True)
     draft_name = f"{tag} (workflow run {run_id})"
     release = find_release(client, tag)
     if release is None:
@@ -124,7 +131,7 @@ if __name__ == "__main__":
             client,
             Path("dist"),
             version=Version(project["version"]),
-            tag=os.environ["GITHUB_REF_NAME"],
-            commit=os.environ["GITHUB_SHA"],
+            tag=os.environ["RELEASE_TAG"],
+            commit=os.environ["RELEASE_COMMIT"],
             run_id=os.environ["GITHUB_RUN_ID"],
         )

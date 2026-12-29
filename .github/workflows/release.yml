@@ -1,39 +1,47 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  pull_request:
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: ${{ !github.event.deleted }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login == 'github-actions[bot]' &&
+       startsWith(github.head_ref, 'release/v'))
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.validate.outputs.tag }}
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 2
       - &setup-uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
-      - name: Check the release tag
-        if: github.event_name == 'push'
-        run: |
-          expected="v$(uv version --short)"
-          if [[ "$GITHUB_REF_NAME" != "$expected" ]]; then
-            echo "Expected tag $expected for the current project version" >&2
-            exit 1
-          fi
       - run: uv sync --locked
+      - name: Validate the merged release PR
+        id: validate
+        if: github.event_name == 'pull_request'
+        run: |
+          uv run --locked python scripts/validate_release.py
+          echo "tag=v$(uv version --short)" >> "$GITHUB_OUTPUT"
       - run: uv build
       - name: Test the exact distributions to be published
         env:
@@ -49,7 +57,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name == 'pull_request' && needs.build.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -61,17 +69,19 @@ jobs:
           name: distributions
           path: dist
       - run: uv sync --locked --no-dev --no-install-project
-      - name: Verify draft assets and publish
+      - name: Tag the tested commit, verify draft assets and publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          RELEASE_COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
         run: uv run --no-sync python scripts/release.py
       - name: Report disabled Pages
         if: ${{ !github.event.repository.has_pages }}
         run: echo "::warning::Pages is disabled. Select GitHub Actions in Settings > Pages, then run the Pages workflow."
 
   dispatch-pages:
-    needs: publish
-    if: github.event_name == 'push' && github.event.repository.has_pages
+    needs: [build, publish]
+    if: github.event_name == 'pull_request' && github.event.repository.has_pages
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -79,6 +89,7 @@ jobs:
       - name: Start Pages on the branch allowed to deploy
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main \
-            --raw-field "release_tag=$GITHUB_REF_NAME"
+            --raw-field "release_tag=$RELEASE_TAG"

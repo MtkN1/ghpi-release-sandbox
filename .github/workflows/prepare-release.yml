@@ -1,0 +1,74 @@
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (combine a release and prerelease with +)
+        type: choice
+        required: true
+        options:
+          - patch
+          - minor
+          - major
+          - patch+alpha
+          - patch+beta
+          - patch+rc
+          - minor+alpha
+          - minor+beta
+          - minor+rc
+          - major+alpha
+          - major+beta
+          - major+rc
+          - alpha
+          - beta
+          - rc
+          - stable
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - name: Prepare the version change and open a release PR
+        env:
+          BUMP: ${{ inputs.bump }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh pr list --base main --state open --limit 1000 --json headRefName,url,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false and (.headRefName | startswith("release/v"))) | .url')
+          if [[ -n "$existing" ]]; then
+            echo "A release PR is already open: $existing" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          IFS=+ read -ra components <<< "$BUMP"
+          args=()
+          for component in "${components[@]}"; do
+            args+=("--bump=$component")
+          done
+          uv version --no-sync "${args[@]}"
+          version=$(uv version --short)
+          branch="release/v$version"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- pyproject.toml uv.lock
+          git commit -m "Bump version to $version"
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base main --head "$branch" --title "Release v$version" \
+            --body "Review the version bump and approve the CI run. Merging publishes v$version after the release tests pass." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
