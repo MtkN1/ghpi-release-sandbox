@@ -19,6 +19,8 @@ class ReleaseAPI(httpx2.BaseTransport):
 
     def __init__(self):
         self.commit = COMMIT
+        self.tag_exists = True
+        self.created_tags: list[dict] = []
         self.release: dict = {}
         self.uploads: list[str] = []
         self.interrupt_upload = False
@@ -46,9 +48,20 @@ class ReleaseAPI(httpx2.BaseTransport):
         assert request.url.host == "api.github.com"
         match request.method, path:
             case "GET", "git/ref/tags/v1.2.0rc1":
+                if not self.tag_exists:
+                    return httpx2.Response(404)
+                if self.created_tags:
+                    obj = {"type": "commit", "sha": self.commit}
+                    return httpx2.Response(200, json={"object": obj})
                 return httpx2.Response(
                     200, json={"object": {"type": "tag", "sha": "t"}}
                 )
+            case "POST", "git/refs":
+                assert not self.tag_exists
+                self.tag_exists = True
+                self.created_tags.append(json.loads(request.content))
+                obj = {"type": "commit", "sha": self.commit}
+                return httpx2.Response(201, json={"object": obj})
             case "GET", "git/tags/t":
                 obj = {"type": "commit", "sha": self.commit}
                 return httpx2.Response(200, json={"object": obj})
@@ -93,6 +106,15 @@ def run_release(api: ReleaseAPI, dist: Path, *, tag: str = TAG, run_id: str = "1
             commit=COMMIT,
             run_id=run_id,
         )
+
+
+def test_create_tag_once_for_tested_commit(dist: Path):
+    api = ReleaseAPI()
+    api.tag_exists = False
+    run_release(api, dist)
+    run_release(api, dist)
+    assert api.created_tags == [{"ref": f"refs/tags/{TAG}", "sha": COMMIT}]
+    assert api.publications == 1
 
 
 def test_resume_partial_upload_and_leave_published_release_untouched(dist: Path):
