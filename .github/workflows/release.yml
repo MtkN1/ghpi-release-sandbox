@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - name: Check the release tag
+        if: github.event_name == 'push'
+        run: |
+          expected="v$(uv version --short)"
+          if [[ "$GITHUB_REF_NAME" != "$expected" ]]; then
+            echo "Expected tag $expected for the current project version" >&2
+            exit 1
+          fi
+      - run: uv sync --locked
+      - run: uv build
+      - name: Test the exact distributions to be published
+        env:
+          GHPI_TEST_DIST: ${{ github.workspace }}/dist
+        run: uv run --locked pytest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+      - *setup-uv
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distributions
+          path: dist
+      - run: uv sync --locked --no-dev --no-install-project
+      - name: Verify draft assets and publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --no-sync python scripts/release.py
+      - name: Report disabled Pages
+        if: ${{ !github.event.repository.has_pages }}
+        run: echo "::warning::Pages is disabled. Select GitHub Actions in Settings > Pages, then run the Pages workflow."
+
+  dispatch-pages:
+    needs: publish
+    if: github.event_name == 'push' && github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start Pages on the branch allowed to deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            --raw-field "release_tag=$GITHUB_REF_NAME"

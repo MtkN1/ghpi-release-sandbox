@@ -5,29 +5,11 @@ import pytest
 from pydantic import ValidationError
 
 import ghpi
-from ghpi.github import Asset, list_distributions, list_releases
+from ghpi.github import list_distributions, list_releases
+from tests.fakes import FakeGitHub, asset
 
 FIRST = "https://api.github.com/repos/owner/repo/releases?per_page=100"
 SECOND = "https://api.github.com/repositories/42/releases?per_page=100&page=2"
-
-
-class FakeGitHub(httpx2.BaseTransport):
-    def __init__(self, pages: dict[str, httpx2.Response]):
-        self.pages = pages
-        self.requests: list[httpx2.Request] = []
-
-    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
-        self.requests.append(request)
-        return self.pages[str(request.url)]
-
-
-def asset(name: str, *, state: str = "uploaded", digest: str | None = None) -> Asset:
-    return {
-        "name": name,
-        "state": state,
-        "browser_download_url": f"https://github.com/owner/repo/releases/download/v1/{name}",
-        "digest": digest,
-    }
 
 
 def test_build_from_paginated_releases(tmp_path: Path):

@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -38,11 +39,14 @@ class LocalRelease(httpx2.BaseTransport):
 def index_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     site = tmp_path_factory.mktemp("site")
     assets = site / "releases"
-    subprocess.run(
-        ["uv", "build", "--offline", "--no-cache", "--out-dir", assets],
-        cwd=ROOT,
-        check=True,
-    )
+    if dist := os.environ.get("GHPI_TEST_DIST"):
+        shutil.copytree(dist, assets)
+    else:
+        subprocess.run(
+            ["uv", "build", "--offline", "--no-cache", "--out-dir", assets],
+            cwd=ROOT,
+            check=True,
+        )
     handler = partial(SimpleHTTPRequestHandler, directory=site)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         origin = f"http://127.0.0.1:{server.server_port}"

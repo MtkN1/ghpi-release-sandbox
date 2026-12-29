@@ -87,3 +87,33 @@ ghpi's own wheel and source distribution, serve both files and the generated
 index on localhost, and install each format separately with uv. Only the
 GitHub Releases API is simulated. The tests reuse the development environment's
 dependencies and verify that Python imports the freshly installed copy of ghpi.
+
+## Releasing ghpi
+
+ghpi distributes its own packages through GitHub Releases. The **Pages**
+workflow runs ghpi from the checkout to build the index under `/simple/`.
+It can run independently of the release process.
+
+1. In **Settings → Pages**, select **GitHub Actions** as the source. The
+   `github-pages` environment only needs to allow deployments from `main`.
+2. Update the project version and lockfile, merge the change, and check CI.
+   Run **Release** manually on the intended commit for a dry run. This builds
+   and tests the distributions and saves them as a workflow artifact.
+3. Push a tag matching the project version exactly, such as `v0.1.0`.
+   **A tag push publishes the release automatically.** The workflow builds
+   the wheel and sdist, tests those exact files, uploads them to a draft,
+   and checks the tag, filenames, upload states, and SHA-256 digests before
+   publishing. Published assets are immutable.
+
+If an upload fails, rerun the failed jobs of the same **Release** run. The
+workflow resumes its own draft and only uploads missing files. It stops on
+unexpected or mismatched assets. Inspect the draft before retrying.
+
+After publication, **Release** starts a separate **Pages** run on `main`.
+Check that run for deployment status. It verifies that the new wheel and
+sdist appear in the index before deploying. If Pages is disabled, the
+release still publishes and the workflow emits a warning.
+
+After enabling Pages or fixing a deployment failure, run **Pages** manually
+on `main` to rebuild from all published releases. Supply `release_tag` to
+verify a specific release. This does not modify releases or tags.
