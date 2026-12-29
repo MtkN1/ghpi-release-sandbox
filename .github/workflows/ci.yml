@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: uv run --locked ruff check
+
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: uv run --locked ruff format --check
+
+  type-check:
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: uv run --locked ty check
+
+  test:
+    name: test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14", "3.15"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: uv run --locked coverage run -m pytest
+      - name: Report coverage
+        if: ${{ !cancelled() && hashFiles('.coverage') != '' }}
+        run: |
+          echo "## Coverage (Python $UV_PYTHON)" >> "$GITHUB_STEP_SUMMARY"
+          uv run --locked coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: uv build

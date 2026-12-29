@@ -1,0 +1,38 @@
+[project]
+name = "ghpi"
+version = "0.1.0"
+description = "Your own Python package index on GitHub."
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Kent Matsuura", email = "kntm2r@gmail.com" }
+]
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "httpx2>=2.18.4",
+    "packaging>=26.4",
+    "pydantic>=2.14.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "coverage>=7.18.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
+
+[tool.pytest]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["ghpi"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
