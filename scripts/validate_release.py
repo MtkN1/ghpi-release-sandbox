@@ -1,6 +1,7 @@
 """Verify the release PR against the first parent of its merge commit."""
 
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -15,7 +16,8 @@ def validate(branch: str, before: dict[str, str], after: dict[str, str]) -> None
     new = tomllib.loads(after["pyproject.toml"])["project"]["version"]
     if Version(new) <= Version(old):
         raise ValueError("The release version must increase")
-    if branch != f"release/v{Version(new)}" or new != str(Version(new)):
+    pattern = rf"release/v{re.escape(new)}-[1-9][0-9]*-[1-9][0-9]*"
+    if not re.fullmatch(pattern, branch) or new != str(Version(new)):
         raise ValueError("Release branch and project version do not match")
     for path, original in before.items():
         prefix = 'name = "ghpi"\n' if path == "uv.lock" else ""

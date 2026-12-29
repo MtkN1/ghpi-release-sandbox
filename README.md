@@ -108,7 +108,8 @@ It can run independently of the release process.
    choose `minor` to go from `0.0.0` to `0.1.0`. For a release candidate,
    choose `minor+rc` (e.g. `0.1.1` → `0.2.0rc1`), then `rc` for another
    candidate or `stable` to finalize it.
-2. Review the generated `release/v<version>` PR. Only the project version in
+2. Review the PR from `release/v<version>-<run>-<attempt>`, for example
+   `release/v0.1.0-42-1`. Only the project version in
    `pyproject.toml` and `uv.lock` should change. Approve the CI workflow run
    on the PR and check the results. An open release PR blocks another one.
 3. **Merge the PR to publish.** The Release workflow validates the version
@@ -116,8 +117,9 @@ It can run independently of the release process.
    tags that commit. It verifies both uploaded files and their SHA-256 digests
    on a draft before publishing. Pushing a tag manually does not start a release.
 
-Close the PR without merging to cancel. Delete its branch before preparing
-the same version again. To rehearse a build without tagging or publishing,
+Close the PR without merging to cancel. Each **Prepare Release** run and
+rerun uses a fresh branch, so you can prepare the same version again without
+deleting the old branch. To rehearse a build without tagging or publishing,
 run **Release** manually on the desired branch.
 
 If an upload fails, rerun the failed jobs of the same **Release** run. The
